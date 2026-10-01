@@ -1,21 +1,29 @@
 "use client";
 import { useState, useEffect } from "react";
-import axios from "axios";
+import { supabase } from './lib/supabaseClient';
+// Optional: If you use Lucide Icons, install them: npm install lucide-react
+import { Trash2, Edit3, PlusCircle, CalendarClock } from "lucide-react";
 
 const TodoUI = () => {
   const [todos, setTodos] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const API_URL = process.env.NEXT_PUBLIC_API_URL;
-
+  // 1. Fetch Todos from Supabase
   const fetchTodos = async () => {
     try {
       setLoading(true);
-      const res = await axios.get(API_URL);
-      setTodos(res.data.todos);
+
+      // Hum sirf simple integration kar rahe hain, is liye status ignore kar rahe hain CRUD mein
+      const { data, error } = await supabase
+        .from('todos')
+        .select('*')
+        .order('id', { ascending: false }); 
+
+      if (error) throw error;
+      setTodos(data || []);
     } catch (error) {
-      console.error("Error fetching todos:", error);
+      console.error("Error fetching todos:", error.message);
     } finally {
       setLoading(false);
     }
@@ -25,103 +33,151 @@ const TodoUI = () => {
     fetchTodos();
   }, []);
 
+  // 2. Add New Todo
   const handleAddTodo = async () => {
     if (!input.trim()) return;
     try {
       setLoading(true);
-      await axios.post(API_URL, { title: input });
+      const { error } = await supabase
+        .from('todos')
+        .insert([{ title: input.trim() }]);
+
+      if (error) throw error;
+
       setInput("");
       fetchTodos();
     } catch (error) {
-      console.error(error);
+      console.error("Error adding todo:", error.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleUpdateTodo = async (id) => {
-    const updatedText = prompt("Update todo:");
-    if (!updatedText?.trim()) return;
+  // 3. Update Todo (prompt used is fine for simplicity, just styling the list better)
+  const handleUpdateTodo = async (id, currentTitle) => {
+    const updatedText = prompt("Update your task:", currentTitle);
+    if (!updatedText?.trim() || updatedText.trim() === currentTitle) return;
+
     try {
       setLoading(true);
-      await axios.put(`${API_URL}/${id}`, { text: updatedText });
+      const { error } = await supabase
+        .from('todos')
+        .update({ title: updatedText.trim() })
+        .eq('id', id);
+
+      if (error) throw error;
+
       fetchTodos();
     } catch (error) {
-      console.error(error);
+      console.error("Error updating todo:", error.message);
     } finally {
       setLoading(false);
     }
   };
 
+  // 4. Delete Todo
   const handleDeleteTodo = async (id) => {
     try {
       setLoading(true);
-      await axios.delete(`${API_URL}/${id}`);
+      const { error } = await supabase
+        .from('todos')
+        .delete()
+        .eq('id', id);
+
+      if (error) throw error;
+
       fetchTodos();
     } catch (error) {
-      console.error(error);
+      console.error("Error deleting todo:", error.message);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-indigo-100 via-purple-100 to-pink-100 flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6">
-        {/* Header */}
-        <h1 className="text-3xl font-bold text-center text-indigo-600 mb-6">
-          ✨ Todo App
-        </h1>
+    <div className="min-h-screen bg-neutral-50 flex items-center justify-center p-4">
+      <div className="w-full max-w-2xl bg-white rounded-3xl shadow-[0_12px_60px_-15px_rgba(30,58,138,0.12)] p-10">
 
-        {/* Input */}
-        <div className="flex gap-2 mb-6">
+        
+        {/* Header: Modern & Minimal */}
+        <div className="flex items-center justify-between mb-10 pb-6 border-b border-neutral-100">
+          <h1 className="text-4xl font-extrabold text-blue-950 tracking-tighter">
+            Workspace
+          </h1>
+          <div className="flex items-center gap-3">
+            <span className="p-3 bg-blue-50 text-blue-700 rounded-2xl">
+              <CalendarClock className="w-6 h-6" />
+            </span>
+            <div>
+              <p className="text-sm text-neutral-500">Today is</p>
+              <p className="text-lg font-semibold text-neutral-800">1 Oct 2026</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Input Section: Elegant & Compact */}
+        <div className="relative mb-12 flex items-center">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="What needs to be done?"
-            className="flex-1 px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            placeholder="Define your next breakthrough..."
+            // Pressing 'Enter' also adds the todo
+            onKeyPress={(e) => e.key === 'Enter' && handleAddTodo()}
+            className="w-full pr-20 pl-6 py-5 rounded-2xl bg-neutral-100/60 text-lg text-neutral-800 placeholder:text-neutral-400 border border-transparent focus:bg-neutral-50 focus:border-blue-300 focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all"
           />
           <button
             onClick={handleAddTodo}
-            className="px-5 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 active:scale-95 transition"
+            className="absolute right-3 p-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 active:scale-95 transition-all shadow-md shadow-blue-200 disabled:opacity-50"
+            disabled={!input.trim() || loading}
           >
-            Add
+            <PlusCircle className="w-7 h-7" />
           </button>
         </div>
 
-        {/* Loader */}
-        {loading ? (
-          <div className="flex justify-center py-10">
-            <div className="h-10 w-10 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+        {/* Task List Section */}
+        {loading && todos.length === 0 ? (
+          // Better Skeleton Loader
+          <div className="space-y-4">
+            {[...Array(3)].map((_, i) => (
+              <div key={i} className="h-[92px] w-full bg-neutral-100 rounded-2xl animate-pulse"></div>
+            ))}
           </div>
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-4">
             {todos.length === 0 ? (
-              <li className="text-center text-gray-400 py-10">
-                No tasks yet 🚀
+              <li className="text-center text-neutral-400 py-16 bg-neutral-50 rounded-2xl border-2 border-dashed border-neutral-100">
+                <p className="text-5xl mb-4">✨</p>
+                <p className="text-xl font-medium text-neutral-600">All clear!</p>
+                <p className="text-sm mt-1">What breakthrough is next?</p>
               </li>
             ) : (
               todos.map((todo) => (
                 <li
-                  key={todo._id}
-                  className="flex justify-between items-center p-4 rounded-xl bg-gray-50 hover:bg-indigo-50 transition"
+                  key={todo.id}
+                  className="group flex items-center gap-5 p-6 rounded-2xl bg-white border border-neutral-100/70 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.03)] hover:shadow-lg hover:shadow-blue-50/50 hover:border-blue-100 transition-all duration-300"
                 >
-                  <span className="text-gray-800 font-medium">
+                  {/* Visual Marker */}
+                  <div className="w-1.5 h-14 bg-blue-100 rounded-full group-hover:bg-blue-300 transition-colors"></div>
+
+                  <span className="flex-1 text-lg font-medium text-neutral-900 group-hover:text-blue-950 transition-colors">
                     {todo.title}
                   </span>
-                  <div className="flex gap-3">
+                  
+                  <div className="flex gap-2.5">
                     <button
-                      onClick={() => handleUpdateTodo(todo._id)}
-                      className="text-indigo-600 hover:scale-110 transition"
+                      onClick={() => handleUpdateTodo(todo.id, todo.title)}
+                      className="p-2.5 rounded-lg text-neutral-400 group-hover:text-blue-600 group-hover:bg-blue-50 transition-all"
+                      title="Edit task"
                     >
-                      ✏️
+                      <Edit3 className="w-5 h-5" />
                     </button>
                     <button
-                      onClick={() => handleDeleteTodo(todo._id)}
-                      className="text-red-500 hover:scale-110 transition"
+                      onClick={() => handleDeleteTodo(todo.id)}
+                      className="p-2.5 rounded-lg text-neutral-400 group-hover:text-red-600 group-hover:bg-red-50 transition-all"
+                      title="Delete task"
                     >
-                      🗑️
+                      <Trash2 className="w-5 h-5" />
                     </button>
                   </div>
                 </li>
@@ -130,9 +186,9 @@ const TodoUI = () => {
           </ul>
         )}
 
-        {/* Footer */}
-        <p className="text-center text-sm text-gray-400 mt-6">
-          {todos.length} task{todos.length !== 1 && "s"}
+        {/* Footer: Clean & Integrated */}
+        <p className="text-center text-sm font-semibold text-neutral-500 pt-8 mt-10 border-t border-neutral-100">
+          Total focus items: {todos.length}
         </p>
       </div>
     </div>
